@@ -58,6 +58,8 @@ export interface Shared {
   privateUrl: string | null;
   privateError?: string;
   public: Port["public"];
+  /** The HTTPS address its tailnet link will get, before the link exists. */
+  plannedUrl?: string | null;
 }
 
 /**
@@ -103,7 +105,7 @@ export function toPort(
     pid: listener.pid,
     source: listener.source,
     service,
-    url: shared.privateUrl ?? `http://${urlHost(at)}:${shared.forwardedAt ?? listener.port}`,
+    url: shared.privateUrl ?? shared.plannedUrl ?? `http://${urlHost(at)}:${shared.forwardedAt ?? listener.port}`,
     protocol: kind.detection.protocol,
     links: kind.links,
     allowable: kind.allowable,
@@ -172,15 +174,23 @@ export async function scan(
   }
   const output: Scan["output"] = { workspaces: {}, linkHost: host, sharing, error };
   for (const [id, ports] of assigned) {
-    output.workspaces[id] = ports.map((l) =>
-      toPort(
-        l,
-        host,
-        { forwardedAt: forwards.get(listenerId(l))?.port ?? null, ...shares.describe(listenerId(l)) },
-        services.get(id)?.find((s) => s.port === l.port)?.scriptName ?? null,
-        sharing.https.available,
-        kindOf(l),
-      ),
+    output.workspaces[id] = await Promise.all(
+      ports.map(async (l) => {
+        const shared = { forwardedAt: forwards.get(listenerId(l))?.port ?? null, ...shares.describe(listenerId(l)) };
+        const kind = kindOf(l);
+        const plannedUrl =
+          kind.links && sharing.https.available && !shared.privateUrl
+            ? await shares.plannedUrl(l).catch(() => null)
+            : null;
+        return toPort(
+          l,
+          host,
+          { ...shared, plannedUrl },
+          services.get(id)?.find((s) => s.port === l.port)?.scriptName ?? null,
+          sharing.https.available,
+          kind,
+        );
+      }),
     );
   }
   return { output, host, attributed: assigned };

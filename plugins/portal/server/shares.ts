@@ -99,6 +99,8 @@ async function answering(url: string, signal: AbortSignal, timeoutMs = 15_000): 
  */
 export class Shares {
   private privates = new Map<string, PrivateShare>();
+  /** The tailnet port each unshared port's link will get, so the address shown before it exists is the one it gets. */
+  private planned = new Map<string, number>();
   private publics = new Map<string, PublicShare>();
   private state: { at: number; value: Promise<TailscaleState> } | undefined;
   private queue: Promise<unknown> = Promise.resolve();
@@ -201,6 +203,38 @@ export class Shares {
     };
   }
 
+  /** A port for the link on the tailnet addresses: the server's own number when it's free there. */
+  private async pickPort(state: TailscaleState, addresses: readonly string[], listener: Listener): Promise<number> {
+    const usable = async (port: number | undefined) =>
+      port !== undefined && !state.config.has(port) && (await isFree(addresses, port));
+    const planned = this.planned.get(listenerId(listener));
+    if (await usable(planned)) return planned!;
+    if (await usable(listener.port)) return listener.port;
+    let port = await freePort(addresses);
+    while (state.config.has(port)) port = await freePort(addresses);
+    return port;
+  }
+
+  /**
+   * The address sharePrivate would give the port now, without making it: what the scan shows
+   * before the link exists. Null when Tailscale has no HTTPS here.
+   */
+  async plannedUrl(listener: Listener): Promise<string | null> {
+    const id = listenerId(listener);
+    const existing = this.privates.get(id);
+    if (existing) return existing.url;
+    const state = await this.tailscale();
+    if (!tailscaleOptions(state, userInfo().username).https.available || !state.status?.dnsName) return null;
+    // scans come every few seconds: probe once, and let sharePrivate check the port again when it binds
+    const planned = this.planned.get(id);
+    const port =
+      planned !== undefined && !state.config.has(planned)
+        ? planned
+        : await this.pickPort(state, state.status.addresses, listener);
+    this.planned.set(id, port);
+    return httpsUrl(state.status.dnsName, port);
+  }
+
   /** Over HTTPS at the machine's tailnet name; null when Tailscale has no HTTPS here. */
   sharePrivate(listener: Listener): Promise<string | null> {
     return this.serial(async () => {
@@ -216,10 +250,7 @@ export class Shares {
       const { addresses, dnsName } = state.status;
       // the HTTPS link replaces a forward over HTTP, which would hold the port number
       this.forwards.close(id);
-      const sameNumber =
-        !state.config.has(listener.port) && (await isFree(addresses, listener.port)) ? listener.port : null;
-      let httpsPort = sameNumber ?? (await freePort(addresses));
-      while (state.config.has(httpsPort)) httpsPort = await freePort(addresses);
+      const httpsPort = await this.pickPort(state, addresses, listener);
       const target = listener;
       const allowed = this.forwards.access.guard(target);
       const proxy = await startProxy(target, null, () =>
@@ -236,6 +267,7 @@ export class Shares {
       }
       const url = httpsUrl(dnsName, httpsPort);
       this.privates.set(id, { target, proxy, httpsPort, url, record });
+      this.planned.delete(id);
       this.state = undefined;
       this.startWatching();
       console.log(`shared port ${listener.port} privately at ${url}`);
