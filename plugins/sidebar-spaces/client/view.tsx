@@ -13,6 +13,9 @@ import {
   assign,
   compareProjects,
   dropProject,
+  dropTarget,
+  type DragHeading,
+  type DragRow,
   isVisible,
   moveSpace,
   removeSpace,
@@ -273,7 +276,7 @@ function ProjectList({
   onMove: (name: string) => void;
   onDrop: (shown: readonly string[], name: string, index: number, spaceId?: string | null) => void;
 }) {
-  // One group per project name: the same repository on the Mac and the homelab is one project,
+  // One group per project name: the same repository on a laptop and a server is one project,
   // and its workspaces say which host they run on.
   const projects = useProjects({
     where: (project) => isVisible(layout, current, project.displayName),
@@ -294,50 +297,92 @@ function ProjectList({
     return () => clearInterval(timer);
   }, []);
 
-  // Row and heading positions in the scroll content, measured as they lay out.
-  const rows = useRef(new Map<string, { y: number; height: number }>());
+  // Row and heading positions in the scroll content, measured as they lay out. A drag works on a
+  // copy taken when it starts, so the list moving under it (re-layouts, new data) can't shift it.
+  const rows = useRef(new Map<string, { y: number; height: number; header: number }>());
   const headings = useRef(new Map<string, number>());
-  const [drag, setDrag] = useState<Drag | null>(null);
   const shown = useMemo(() => projects.map((project) => project.key), [projects]);
+  useEffect(() => {
+    const keep = new Set(shown);
+    for (const name of rows.current.keys()) if (!keep.has(name)) rows.current.delete(name);
+  }, [shown]);
+
+  const list = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  const viewport = useRef(0);
+  const content = useRef(0);
+  const pointer = useRef(0);
+  const snapshot = useRef<{ rows: DragRow[]; headings?: DragHeading[]; scrollY: number; startY: number } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
 
   const target = useMemo(() => {
-    if (!drag) return null;
-    const others = shown.filter((name) => name !== drag.name);
-    const index = others.filter((name) => {
-      const row = rows.current.get(name);
-      return row ? row.y + row.height / 2 < drag.y : false;
-    }).length;
-    // In "Todos" the heading above the pointer is the space it lands in.
-    let spaceId: string | null | undefined;
-    if (current === ALL) {
-      let best = -Infinity;
-      for (const [id, y] of headings.current) {
-        if (y <= drag.y && y > best) {
-          best = y;
-          spaceId = id === NO_SPACE ? null : id;
-        }
-      }
-    }
-    return { index, spaceId, before: others[index] ?? null };
-  }, [drag, shown, current]);
+    const frozen = snapshot.current;
+    if (!drag || !frozen) return null;
+    return dropTarget(frozen.rows, drag.name, drag.y, frozen.headings);
+  }, [drag]);
 
-  const start = useCallback((name: string) => {
-    const row = rows.current.get(name);
-    if (row) setDrag({ name, y: row.y + row.height / 2, dy: 0 });
+  const start = useCallback(
+    (name: string) => {
+      const row = rows.current.get(name);
+      if (!row) return;
+      const measured = shown.flatMap((key) => {
+        const at = rows.current.get(key);
+        return at ? [{ name: key, ...at }] : [];
+      });
+      const startY = row.y + row.header / 2;
+      snapshot.current = {
+        rows: measured,
+        headings:
+          current === ALL
+            ? [...headings.current].map(([id, y]) => ({ spaceId: id === NO_SPACE ? null : id, y }))
+            : undefined,
+        scrollY: scrollY.current,
+        startY,
+      };
+      pointer.current = 0;
+      setDrag({ name, y: startY, dy: 0 });
+    },
+    [shown, current],
+  );
+  // The gesture's dy is on screen; scrolling during the drag moves the content under the pointer too.
+  const follow = useCallback(() => {
+    const frozen = snapshot.current;
+    if (!frozen) return;
+    const dy = pointer.current + scrollY.current - frozen.scrollY;
+    setDrag((previous) => (previous ? { ...previous, y: frozen.startY + dy, dy } : previous));
   }, []);
-  const moveTo = useCallback((dy: number) => {
-    setDrag((previous) => {
-      if (!previous) return previous;
-      const row = rows.current.get(previous.name);
-      return row ? { ...previous, y: row.y + row.height / 2 + dy, dy } : previous;
-    });
-  }, []);
+  const moveTo = useCallback(
+    (dy: number) => {
+      pointer.current = dy;
+      follow();
+    },
+    [follow],
+  );
+  // Near the top or bottom edge the list scrolls itself, so a project can go anywhere in a long list.
+  const dragging = drag !== null;
+  useEffect(() => {
+    if (!dragging) return;
+    const timer = setInterval(() => {
+      const frozen = snapshot.current;
+      if (!frozen || viewport.current === 0) return;
+      const onScreen = frozen.startY - frozen.scrollY + pointer.current;
+      const edge = 40;
+      const step = onScreen < edge ? -8 : onScreen > viewport.current - edge ? 8 : 0;
+      const next = Math.max(0, Math.min(content.current - viewport.current, scrollY.current + step));
+      if (step === 0 || next === scrollY.current) return;
+      scrollY.current = next;
+      list.current?.scrollTo({ y: next, animated: false });
+      follow();
+    }, 16);
+    return () => clearInterval(timer);
+  }, [dragging, follow]);
   const end = useCallback(() => {
     if (drag && target) {
       const before = shown.indexOf(drag.name);
       const unchanged = target.index === before && (target.spaceId === undefined || target.spaceId === (spaceOf(layout, drag.name)?.id ?? null));
       if (!unchanged) onDrop(shown, drag.name, target.index, target.spaceId);
     }
+    snapshot.current = null;
     setDrag(null);
   }, [drag, target, shown, layout, onDrop]);
 
@@ -350,9 +395,22 @@ function ProjectList({
       </Text>
     );
   }
-  const indicator = <View style={styles.dropLine} />;
   return (
-    <ScrollView style={styles.root} scrollEnabled={!drag}>
+    <ScrollView
+      ref={list}
+      style={styles.root}
+      scrollEnabled={!drag}
+      scrollEventThrottle={16}
+      onScroll={(event) => {
+        scrollY.current = event.nativeEvent.contentOffset.y;
+      }}
+      onLayout={(event) => {
+        viewport.current = event.nativeEvent.layout.height;
+      }}
+      onContentSizeChange={(_width, height) => {
+        content.current = height;
+      }}
+    >
       {pinned.length > 0 ? (
         <View>
           <Text style={styles.heading}>Fixados</Text>
@@ -386,11 +444,11 @@ function ProjectList({
                 {space?.name ?? "Sem espaço"}
               </Text>
             ) : null}
-            {drag && !dragging && target?.before === project.key ? indicator : null}
             <View
               onLayout={(event) => {
                 const { y, height } = event.nativeEvent.layout;
-                rows.current.set(project.key, { y, height });
+                const header = rows.current.get(project.key)?.header ?? height;
+                rows.current.set(project.key, { y, height, header });
               }}
               style={dragging ? [styles.dragging, { transform: [{ translateY: drag.dy }] }] : null}
             >
@@ -406,12 +464,17 @@ function ProjectList({
                 onDragStart={start}
                 onDragMove={moveTo}
                 onDragEnd={end}
+                onHeaderLayout={(header) => {
+                  const row = rows.current.get(project.key);
+                  rows.current.set(project.key, { y: row?.y ?? 0, height: row?.height ?? header, header });
+                }}
               />
             </View>
           </Fragment>
         );
       })}
-      {drag && target && target.before === null ? indicator : null}
+      {/* Drawn over the list, so showing it moves nothing. */}
+      {drag && target ? <View pointerEvents="none" style={[styles.dropLine, { top: target.lineY - 1 }]} /> : null}
     </ScrollView>
   );
 }

@@ -114,7 +114,7 @@ export function sheet(colors: Colors) {
     separator: { height: 1, backgroundColor: colors.border, marginVertical: 8 },
     workspaceHovered: { backgroundColor: colors.surface1 },
     workspaces: { marginTop: 4, gap: 2 },
-    dropLine: { height: 2, marginHorizontal: 16, marginVertical: -1, borderRadius: 1, backgroundColor: colors.accent },
+    dropLine: { position: "absolute", left: 16, right: 16, height: 2, borderRadius: 1, backgroundColor: colors.accent, zIndex: 11 },
     dragging: { opacity: 0.6, zIndex: 10 },
     grip: { width: 14, alignItems: "center", justifyContent: "center", marginLeft: -6 },
     backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 20 },

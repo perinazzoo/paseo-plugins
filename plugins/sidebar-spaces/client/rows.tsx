@@ -146,6 +146,7 @@ export function ProjectRow({
   onDragStart,
   onDragMove,
   onDragEnd,
+  onHeaderLayout,
 }: RowProps & {
   name: string;
   /** The same project on every host that has it. */
@@ -157,6 +158,8 @@ export function ProjectRow({
   onDragStart: (name: string) => void;
   onDragMove: (dy: number) => void;
   onDragEnd: () => void;
+  /** Height of the heading line alone, which a drag measures against. */
+  onHeaderLayout?: (height: number) => void;
 }) {
   // Desktop drags the whole heading once the pointer moves a few points, so a click still folds it.
   // Touch drags only from the grip, so the list still scrolls under a finger.
@@ -203,6 +206,7 @@ export function ProjectRow({
         style={[styles.project, hovered && styles.projectHovered]}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
+        onLayout={(event) => onHeaderLayout?.(event.nativeEvent.layout.height)}
         {...(compact ? {} : drag.panHandlers)}
       >
         {compact ? (

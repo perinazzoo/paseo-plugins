@@ -155,3 +155,58 @@ export function dropProject(
   const moved = { ...layout, order };
   return spaceId === undefined ? moved : assign(moved, name, spaceId);
 }
+
+/** A shown project's position in the list content, measured when a drag starts. */
+export interface DragRow {
+  name: string;
+  y: number;
+  /** Height of the project's own heading line, without its open workspaces. */
+  header: number;
+  height: number;
+}
+
+/** A space heading in "Todos"; `spaceId` is null for "Sem espaço". */
+export interface DragHeading {
+  spaceId: string | null;
+  y: number;
+}
+
+export interface DropTarget {
+  /** Index among the shown projects other than the dragged one. */
+  index: number;
+  before: string | null;
+  /** Where to draw the drop line, in list content coordinates. */
+  lineY: number;
+  /** The space it lands in when headings are given; undefined keeps its space. */
+  spaceId?: string | null;
+}
+
+/**
+ * Where a dragged project lands. A row counts as passed once the pointer crosses the middle of its
+ * heading line, so an open project with many workspaces is as easy to pass as a closed one.
+ */
+export function dropTarget(
+  rows: readonly DragRow[],
+  dragged: string,
+  pointerY: number,
+  headings?: readonly DragHeading[],
+): DropTarget {
+  const others = rows.filter((row) => row.name !== dragged);
+  const index = others.filter((row) => row.y + row.header / 2 < pointerY).length;
+  const before = others[index] ?? null;
+  const last = others.at(-1);
+  let lineY = before ? before.y : last ? last.y + last.height : 0;
+  let spaceId: string | null | undefined;
+  if (headings) {
+    let best = -Infinity;
+    for (const heading of headings) {
+      if (heading.y <= pointerY && heading.y > best) {
+        best = heading.y;
+        spaceId = heading.spaceId;
+      }
+    }
+    // Above the next space's heading the project stays at the end of this space: draw the line there.
+    for (const heading of headings) if (heading.y > pointerY && heading.y < lineY) lineY = heading.y;
+  }
+  return { index, before: before?.name ?? null, lineY, spaceId };
+}

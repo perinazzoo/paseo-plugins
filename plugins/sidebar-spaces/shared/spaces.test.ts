@@ -6,6 +6,7 @@ import {
   avatarSlot,
   compareProjects,
   dropProject,
+  dropTarget,
   assign,
   isVisible,
   moveSpace,
@@ -101,4 +102,31 @@ test("dropping across a heading moves the project to that space", () => {
   assert.equal(spaceOf(layout, "b")?.id, "globex");
   assert.equal(spaceOf(dropProject(layout, ["a", "b"], "b", 1, null), "b"), null);
   assert.equal(spaceOf(dropProject(layout, ["a", "b"], "b", 1), "b")?.id, "globex");
+});
+
+const rows = [
+  { name: "a", y: 0, header: 30, height: 30 },
+  // open, with workspaces below its heading
+  { name: "b", y: 30, header: 30, height: 150 },
+  { name: "c", y: 180, header: 30, height: 30 },
+];
+
+test("an open project is passed once the pointer crosses its heading, not its workspaces", () => {
+  assert.deepEqual(dropTarget(rows, "a", 50), { index: 1, before: "c", lineY: 180, spaceId: undefined });
+  assert.equal(dropTarget(rows, "a", 40).index, 0);
+});
+
+test("dropping past the last project puts the line under it", () => {
+  assert.deepEqual(dropTarget(rows, "a", 400), { index: 2, before: null, lineY: 210, spaceId: undefined });
+});
+
+test("in Todos the heading above the pointer picks the space, and the line stays above the next heading", () => {
+  const headings = [
+    { spaceId: "x", y: -20 },
+    { spaceId: null, y: 170 },
+  ];
+  const above = dropTarget(rows, "a", 160, headings);
+  assert.equal(above.spaceId, "x");
+  assert.equal(above.lineY, 170);
+  assert.equal(dropTarget(rows, "a", 175, headings).spaceId, null);
 });
