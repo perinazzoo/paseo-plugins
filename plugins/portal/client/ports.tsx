@@ -648,7 +648,7 @@ export function PortList({
   theme: PluginTheme;
   /** Phones and narrow windows: touch-sized controls. */
   compact: boolean;
-  /** Leaves out the ports that aren't web servers, as the header button's list does. */
+  /** The header popover's list: web servers only, and no card frame, since the popover is already one. */
   webOnly?: boolean;
   hostId: string;
   /** The host's name, for the localhost addresses: they work on that machine only. */
@@ -740,33 +740,37 @@ export function PortList({
   };
 
   const muted = { color: c.foregroundMuted, fontSize: 13 };
-  const card = {
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.surface1,
-    overflow: "hidden" as const,
-  };
-  if (scan.isPending) return <Text style={muted}>Looking for ports…</Text>;
+  const card = webOnly
+    ? {}
+    : {
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: c.border,
+        backgroundColor: c.surface1,
+        overflow: "hidden" as const,
+      };
+  // without the frame, the port rows bring their own padding and the messages need some
+  const pad = webOnly ? { padding: 12 } : null;
+  if (scan.isPending) return <Text style={[muted, pad]}>Looking for ports…</Text>;
   if (scan.error && !scan.data)
-    return <Text style={{ color: c.statusDanger, fontSize: 13 }}>{errorMessage(scan.error)}</Text>;
+    return <Text style={[{ color: c.statusDanger, fontSize: 13 }, pad]}>{errorMessage(scan.error)}</Text>;
   return (
     <View style={{ gap: 10 }}>
       {scan.error ? (
-        <Text style={{ color: c.statusWarning, fontSize: 13 }}>
+        <Text style={[{ color: c.statusWarning, fontSize: 13 }, pad]}>
           Refresh failed. Showing the last known ports.
         </Text>
       ) : null}
       {scan.data?.error ? (
-        <Text style={{ color: c.statusWarning, fontSize: 13 }}>{scan.data.error}</Text>
+        <Text style={[{ color: c.statusWarning, fontSize: 13 }, pad]}>{scan.data.error}</Text>
       ) : null}
       {!all.length ? (
-        <Text style={muted}>
+        <Text style={[muted, pad]}>
           Nothing in this workspace is listening yet. Dev servers, Docker Compose services and anything else
           started here show up once they open a port.
         </Text>
       ) : !ports.length ? (
-        <Text style={muted}>No web servers in this workspace.</Text>
+        <Text style={[muted, pad]}>No web servers in this workspace.</Text>
       ) : (
         <View style={card}>
           {ports.map((port, i) => (

@@ -19,7 +19,7 @@ function dropdown(client: PluginClientContext): ComponentType<PluginButtonConten
     return (
       // Paseo 0.23 popovers give a raw canvas: the list scrolls and the panel link stays pinned.
       <View style={{ flex: 1, minHeight: 0, width: layout.compact ? undefined : 400 }}>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingVertical: 4 }}>
           <PortList
             theme={theme}
             compact={layout.compact}
