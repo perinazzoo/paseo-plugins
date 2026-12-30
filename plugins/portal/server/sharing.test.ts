@@ -432,6 +432,9 @@ test("returnPath stays on the site", () => {
   assert.equal(returnPath("/\t/evil.example"), "/");
   assert.equal(returnPath("/\n/evil.example"), "/");
   assert.equal(returnPath("/a b"), "/a%20b");
+  assert.equal(returnPath("/.//evil.example"), "/");
+  assert.equal(returnPath("/..//evil.example"), "/");
+  assert.equal(returnPath("/%2e//evil.example"), "/");
 });
 
 test("cloudflareOption uses cloudflared when found and offers the download where there is one", () => {

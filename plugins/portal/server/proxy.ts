@@ -114,7 +114,9 @@ export function returnPath(to: string | null | undefined): string {
   try {
     const url = new URL(to, "http://x");
     // pathname and search come back percent-encoded, so they're safe in a Location header
-    return url.origin === "http://x" ? url.pathname + url.search : "/";
+    // dot segments can normalize "/.//evil" into "//evil", which browsers read as another site
+    const path = url.pathname + url.search;
+    return url.origin === "http://x" && !path.startsWith("//") ? path : "/";
   } catch {
     return "/";
   }
