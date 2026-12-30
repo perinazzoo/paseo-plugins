@@ -1,7 +1,8 @@
-import type { PaseoApi } from "@getpaseo/client";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { execFile } from "node:child_process";
 import { parseMcpList, sameServers, type Server, type WorkspaceProblems } from "../shared/status";
 
+type PaseoApi = PluginHandlerContext["paseo"];
 type Workspace = Awaited<ReturnType<PaseoApi["workspaces"]["list"]>>["entries"][number];
 
 // `claude mcp list` connects to every server, a few seconds each, so a folder is checked again
