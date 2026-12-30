@@ -167,6 +167,13 @@ export function ProjectRow({
   // The responder lives for the whole gesture, so it calls the latest callbacks through a ref.
   const handlers = useRef({ onDragStart, onDragMove, onDragEnd });
   handlers.current = { onDragStart, onDragMove, onDragEnd };
+  // On the web the button under the pointer still gets a click when a drag ends; that click must not fold the project.
+  const dragged = useRef(false);
+  const release = () => {
+    dragged.current = true;
+    setTimeout(() => (dragged.current = false), 100);
+    handlers.current.onDragEnd();
+  };
   const drag = useMemo(
     () =>
       PanResponder.create({
@@ -174,8 +181,8 @@ export function ProjectRow({
         onMoveShouldSetPanResponderCapture: (_event, gesture) => !compact && Math.abs(gesture.dy) > 4,
         onPanResponderGrant: () => handlers.current.onDragStart(name),
         onPanResponderMove: (_event, gesture) => handlers.current.onDragMove(gesture.dy),
-        onPanResponderRelease: () => handlers.current.onDragEnd(),
-        onPanResponderTerminate: () => handlers.current.onDragEnd(),
+        onPanResponderRelease: release,
+        onPanResponderTerminate: release,
         onPanResponderTerminationRequest: () => false,
       }),
     [compact, name],
@@ -192,7 +199,9 @@ export function ProjectRow({
     return references.find((reference) => reference.hostId === busiest) ?? references[0]!;
   }, [references, workspaces]);
   const [hovered, setHovered] = useState(false);
-  const toggle = useCallback(() => onToggle(name), [onToggle, name]);
+  const toggle = useCallback(() => {
+    if (!dragged.current) onToggle(name);
+  }, [onToggle, name]);
   const move = useCallback(() => onMove(name), [onMove, name]);
   const create = useCallback(() => view.navigation.openProject(target), [view.navigation, target]);
   const muted = view.theme.colors.foregroundMuted;
