@@ -7,6 +7,7 @@ import { cloudflareOption, startQuickTunnel } from "./cloudflare";
 import type { Forwards } from "./links";
 import type { Listener } from "./processes";
 import { newPassword, startProxy, type Proxy } from "./proxy";
+import { isWildcard } from "./address";
 import { listenerId } from "./identity";
 import { leftoverPlan, Records, type ShareRecord } from "./records";
 import {
@@ -216,8 +217,9 @@ export class Shares {
   }
 
   /**
-   * The address sharePrivate would give the port now, without making it: what the scan shows
-   * before the link exists. Null when Tailscale has no HTTPS here.
+   * What the scan shows for a port's tailnet link before it exists. A server on every interface
+   * already answers at the machine's tailnet IP, so that's its address; otherwise the address
+   * sharePrivate would give it now. Null when Tailscale has no HTTPS here.
    */
   async plannedUrl(listener: Listener): Promise<string | null> {
     const id = listenerId(listener);
@@ -225,6 +227,8 @@ export class Shares {
     if (existing) return existing.url;
     const state = await this.tailscale();
     if (!tailscaleOptions(state, userInfo().username).https.available || !state.status?.dnsName) return null;
+    const ipv4 = state.status.addresses.find((address) => !address.includes(":"));
+    if (isWildcard(listener.address) && ipv4) return `http://${ipv4}:${listener.port}`;
     // scans come every few seconds: probe once, and let sharePrivate check the port again when it binds
     const planned = this.planned.get(id);
     const port =
