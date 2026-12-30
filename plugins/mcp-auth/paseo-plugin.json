@@ -1,0 +1,8 @@
+{
+  "id": "mcp-auth",
+  "name": "MCPs",
+  "description": "Mostra no cabeçalho do workspace os MCPs do Claude Code, com login, reautenticação e aprovação.",
+  "requirements": {
+    "paseo": ">=0.23.0"
+  }
+}
