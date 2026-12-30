@@ -1,8 +1,9 @@
 {
-  "id": "paseo-spaces",
-  "name": "Espa\u00e7os",
+  "id": "sidebar-spaces",
+  "name": "Espaços",
   "media": [],
   "requirements": {
-    "paseo": ">=0.17.4"
-  }
+    "paseo": ">=0.23.0"
+  },
+  "description": "Uma visão da barra lateral que agrupa projetos em espaços com nome."
 }
