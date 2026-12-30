@@ -428,6 +428,10 @@ test("returnPath stays on the site", () => {
   assert.equal(returnPath("https://evil.example"), "/");
   assert.equal(returnPath("/x\r\nSet-Cookie: a=b"), "/");
   assert.equal(returnPath(null), "/");
+  // browsers strip tabs and newlines, turning these into "//evil.example"
+  assert.equal(returnPath("/\t/evil.example"), "/");
+  assert.equal(returnPath("/\n/evil.example"), "/");
+  assert.equal(returnPath("/a b"), "/a%20b");
 });
 
 test("cloudflareOption uses cloudflared when found and offers the download where there is one", () => {

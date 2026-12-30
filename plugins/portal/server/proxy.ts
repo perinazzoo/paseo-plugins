@@ -108,8 +108,17 @@ export function hasCookie(header: string | undefined, name: string, value: strin
 export const LOGIN_PATH = "/__paseo_ports/login";
 
 /** A path on this site to go back to after the password page, never another site. */
-export const returnPath = (to: string | null | undefined) =>
-  to && /^\/(?![/\\])[^\r\n]*$/.test(to) ? to : "/";
+export function returnPath(to: string | null | undefined): string {
+  // Browsers drop tabs and newlines and read "\\" as "/", so "/\t/evil" would leave the site.
+  if (!to || !to.startsWith("/") || /[\x00-\x1f\x7f\\]/.test(to)) return "/";
+  try {
+    const url = new URL(to, "http://x");
+    // pathname and search come back percent-encoded, so they're safe in a Location header
+    return url.origin === "http://x" ? url.pathname + url.search : "/";
+  } catch {
+    return "/";
+  }
+}
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -220,13 +229,13 @@ export function startProxy(
     res.end();
   }
 
-  const server = createServer(async (req, res) => {
+  async function handle(req: IncomingMessage, res: ServerResponse) {
     if (blocked) {
       res.writeHead(503, { "Content-Type": "text/plain; charset=utf-8" });
       res.end("This link has stopped.\n");
       return;
     }
-    if (password !== null && new URL(req.url ?? "/", "http://x").pathname === LOGIN_PATH)
+    if (password !== null && (req.url ?? "/").split("?", 1)[0] === LOGIN_PATH)
       return void (await login(req, res, password));
     if (!allowed(req)) {
       // a page a browser opens; Paseo's own browser shows no Basic auth prompt
@@ -277,9 +286,16 @@ export function startProxy(
       res.end(`Nothing answered on port ${target.port}.\n`);
     });
     req.pipe(outgoing);
+  }
+  // A request anyone on the internet can send must never take the plugin down with it.
+  const server = createServer((req, res) => {
+    handle(req, res).catch(() => {
+      if (!res.headersSent) res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end();
+    });
   });
 
-  server.on("upgrade", async (req: IncomingMessage, socket: Socket, head: Buffer) => {
+  async function upgrade(req: IncomingMessage, socket: Socket, head: Buffer) {
     sockets.add(socket);
     socket.on("close", () => sockets.delete(socket));
     socket.on("error", () => socket.destroy());
@@ -315,6 +331,9 @@ export function startProxy(
         socket.destroy();
         outgoing.destroy();
       });
+  }
+  server.on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
+    upgrade(req, socket, head).catch(() => socket.destroy());
   });
   server.on("connection", (socket) => {
     sockets.add(socket);
