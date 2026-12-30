@@ -102,6 +102,8 @@ export class Logins {
    * the tailnet to the port Claude Code listens on, which only takes loopback.
    */
   async start(folder: string, server: string, browser: boolean, relayed: boolean): Promise<Started> {
+    // A name like "--help" would reach claude as a flag.
+    if (!server || server.startsWith("-")) throw new Error("Nome de MCP inválido.");
     const { command, args } = inTerminal(["mcp", "login", server, ...(browser ? [] : ["--no-browser"])]);
     const child = spawn(command, args, { cwd: folder, stdio: ["pipe", "pipe", "pipe"] });
     const id = randomUUID();
