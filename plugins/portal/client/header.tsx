@@ -5,6 +5,7 @@ import type {
   PluginClientContext,
 } from "@getpaseo/plugin/client";
 import type { ComponentType } from "react";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { Pressable, Text, View } from "react-native";
 import { scanRpc, type Port } from "../shared/contracts";
 import { portsPanel } from "./location";
@@ -16,24 +17,28 @@ const POLL_MS = 5_000;
 function dropdown(client: PluginClientContext): ComponentType<PluginButtonContentProps> {
   return function HeaderPorts({ theme, host, layout, workspaceId, close }) {
     return (
-      <View style={{ gap: 12, width: layout.compact ? undefined : 400 }}>
-        <PortList
-          theme={theme}
-          compact={layout.compact}
-          hostId={host.id}
-          hostLabel={host.label}
-          workspaceId={workspaceId}
-          webOnly
-        />
+      // Paseo 0.23 popovers give a raw canvas: the list scrolls and the panel link stays pinned.
+      <View style={{ flex: 1, minHeight: 0, width: layout.compact ? undefined : 400 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12 }}>
+          <PortList
+            theme={theme}
+            compact={layout.compact}
+            hostId={host.id}
+            hostLabel={host.label}
+            workspaceId={workspaceId}
+            webOnly
+          />
+        </ScrollView>
         <Pressable
           accessibilityRole="button"
+          style={{ paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: theme.colors.border }}
           onPress={() => {
             close();
             const { id, location } = portsPanel();
             client.openPanel(id, { workspaceId, location });
           }}
         >
-          <Text style={{ color: theme.colors.accent, fontSize: 13 }}>Open the Ports panel</Text>
+          <Text style={{ color: theme.colors.accent, fontSize: 13 }}>Open the Portal panel</Text>
         </Pressable>
       </View>
     );

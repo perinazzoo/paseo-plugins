@@ -42,8 +42,10 @@ export default function contribute(server: PluginServerContext) {
   let last: { at: number; scan: Scan } | undefined;
   let running: Promise<Scan> | undefined;
 
-  const refresh = ({ paseo }: PluginHandlerContext) =>
-    (running ??= scan(paseo, linkHost(hostSetting), forwards, shares, detections, allowed)
+  // Scans outlive the handler that started them (background refreshes, shared runs), and a
+  // caller-scoped context.paseo stops working once its handler returns, so they use server.paseo.
+  const refresh = (_context?: PluginHandlerContext) =>
+    (running ??= scan(server.paseo, linkHost(hostSetting), forwards, shares, detections, allowed)
       .then((next) => ((last = { at: Date.now(), scan: next }), next))
       .finally(() => (running = undefined)));
   // Answers with the last scan and refreshes it in the background once it's stale, so polls
