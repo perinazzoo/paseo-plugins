@@ -297,21 +297,21 @@ function ProjectList({
     return () => clearInterval(timer);
   }, []);
 
-  // Row and heading positions in the scroll content, measured as they lay out. A drag works on a
-  // copy taken when it starts, so the list moving under it (re-layouts, new data) can't shift it.
-  const rows = useRef(new Map<string, { y: number; height: number; header: number }>());
-  const headings = useRef(new Map<string, number>());
+  // Rows and headings are measured when a drag starts, not kept from onLayout: on the web onLayout
+  // fires only on a size change, so a row pushed down by a project opening above it keeps a stale y.
+  // The drag then works on that copy, so the list moving under it can't shift it.
+  const origin = useRef<View>(null);
+  const rowNodes = useRef(new Map<string, View>());
+  const headingNodes = useRef(new Map<string, View>());
+  const headers = useRef(new Map<string, number>());
   const shown = useMemo(() => projects.map((project) => project.key), [projects]);
-  useEffect(() => {
-    const keep = new Set(shown);
-    for (const name of rows.current.keys()) if (!keep.has(name)) rows.current.delete(name);
-  }, [shown]);
 
   const list = useRef<ScrollView>(null);
   const scrollY = useRef(0);
   const viewport = useRef(0);
   const content = useRef(0);
   const pointer = useRef(0);
+  const held = useRef(false);
   const snapshot = useRef<{ rows: DragRow[]; headings?: DragHeading[]; scrollY: number; startY: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
 
@@ -322,25 +322,41 @@ function ProjectList({
   }, [drag]);
 
   const start = useCallback(
-    (name: string) => {
-      const row = rows.current.get(name);
-      if (!row) return;
-      const measured = shown.flatMap((key) => {
-        const at = rows.current.get(key);
-        return at ? [{ name: key, ...at }] : [];
-      });
-      const startY = row.y + row.header / 2;
-      snapshot.current = {
-        rows: measured,
-        headings:
-          current === ALL
-            ? [...headings.current].map(([id, y]) => ({ spaceId: id === NO_SPACE ? null : id, y }))
-            : undefined,
-        scrollY: scrollY.current,
-        startY,
-      };
+    async (name: string) => {
       pointer.current = 0;
-      setDrag({ name, y: startY, dy: 0 });
+      held.current = true;
+      const top = origin.current;
+      if (!top) return;
+      const place = (node: View) =>
+        new Promise<{ y: number; height: number }>((resolve) =>
+          node.measureInWindow((_x, y, _width, height) => resolve({ y, height })),
+        );
+      const zero = (await place(top)).y;
+      const measured = await Promise.all(
+        shown.flatMap((key) => {
+          const node = rowNodes.current.get(key);
+          return node
+            ? [place(node).then(({ y, height }) => ({ name: key, y: y - zero, height, header: headers.current.get(key) ?? height }))]
+            : [];
+        }),
+      );
+      const marks =
+        current === ALL
+          ? await Promise.all(
+              [...headingNodes.current].map(async ([id, node]) => ({
+                spaceId: id === NO_SPACE ? null : id,
+                y: (await place(node)).y - zero,
+              })),
+            )
+          : undefined;
+      const row = measured.find((item) => item.name === name);
+      // released before the measuring finished: a click, not a drag
+      if (!row || !held.current) return;
+      const startY = row.y + row.header / 2;
+      snapshot.current = { rows: measured, headings: marks, scrollY: scrollY.current, startY };
+      // the pointer may have moved while measuring
+      const dy = pointer.current;
+      setDrag({ name, y: startY + dy, dy });
     },
     [shown, current],
   );
@@ -377,6 +393,7 @@ function ProjectList({
     return () => clearInterval(timer);
   }, [dragging, follow]);
   const end = useCallback(() => {
+    held.current = false;
     if (drag && target) {
       const before = shown.indexOf(drag.name);
       const unchanged = target.index === before && (target.spaceId === undefined || target.spaceId === (spaceOf(layout, drag.name)?.id ?? null));
@@ -411,6 +428,7 @@ function ProjectList({
         content.current = height;
       }}
     >
+      <View ref={origin} />
       {pinned.length > 0 ? (
         <View>
           <Text style={styles.heading}>Fixados</Text>
@@ -439,16 +457,18 @@ function ProjectList({
             {heading ? (
               <Text
                 style={styles.heading}
-                onLayout={(event) => headings.current.set(headingKey, event.nativeEvent.layout.y)}
+                ref={(node) => {
+                  if (node) headingNodes.current.set(headingKey, node as unknown as View);
+                  else headingNodes.current.delete(headingKey);
+                }}
               >
                 {space?.name ?? "Sem espaço"}
               </Text>
             ) : null}
             <View
-              onLayout={(event) => {
-                const { y, height } = event.nativeEvent.layout;
-                const header = rows.current.get(project.key)?.header ?? height;
-                rows.current.set(project.key, { y, height, header });
+              ref={(node) => {
+                if (node) rowNodes.current.set(project.key, node);
+                else rowNodes.current.delete(project.key);
               }}
               style={dragging ? [styles.dragging, { transform: [{ translateY: drag.dy }] }] : null}
             >
@@ -464,10 +484,7 @@ function ProjectList({
                 onDragStart={start}
                 onDragMove={moveTo}
                 onDragEnd={end}
-                onHeaderLayout={(header) => {
-                  const row = rows.current.get(project.key);
-                  rows.current.set(project.key, { y: row?.y ?? 0, height: row?.height ?? header, header });
-                }}
+                onHeaderLayout={(header) => headers.current.set(project.key, header)}
               />
             </View>
           </Fragment>
