@@ -1,10 +1,15 @@
 {
-  "id": "ports",
-  "name": "Ports",
-  "description": "Open ports of each workspace, with links to open them and sharing over Tailscale or a Cloudflare tunnel.",
+  "id": "portal",
+  "name": "Portal",
+  "description": "Open ports of each workspace, with links to open them and sharing over Tailscale Funnel or a Cloudflare tunnel. Based on ZedObaia's Ports.",
   "icon": "assets/icon.png",
-  "media": ["assets/hero.png", "assets/app.png", "assets/share.png", "assets/phone.png"],
+  "media": [
+    "assets/hero.png",
+    "assets/app.png",
+    "assets/share.png",
+    "assets/phone.png"
+  ],
   "requirements": {
-    "paseo": ">=0.11.4"
+    "paseo": ">=0.23.0"
   }
 }

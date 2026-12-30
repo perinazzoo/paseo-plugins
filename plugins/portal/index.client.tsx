@@ -8,7 +8,7 @@ export default function contribute(client: PluginClientContext) {
   // the same panel twice, so each "+" menu lists it once: see client/location.ts
   client.addWorkspacePanel({
     id: "ports",
-    title: "Ports",
+    title: "Portal",
     icon: "EthernetPort",
     context: "workspace",
     locations: ["explorer"],
@@ -16,7 +16,7 @@ export default function contribute(client: PluginClientContext) {
   });
   client.addWorkspacePanel({
     id: "ports-tab",
-    title: "Ports",
+    title: "Portal",
     icon: "EthernetPort",
     context: "workspace",
     locations: ["workspace"],

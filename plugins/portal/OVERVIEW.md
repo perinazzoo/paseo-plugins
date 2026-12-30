@@ -1,9 +1,11 @@
-Ports shows what each workspace is serving and lets you share it. A workspace running a web server
-gets a button in its header that lists them; the **Ports** panel (Command Center, "Show open ports")
+Portal is a fork of [Ports](https://github.com/ZedObaia/paseo-plugins/tree/main/plugins/ports) by Zeyad Obaia (MIT). It prefers Tailscale Funnel for public links, fits Paseo 0.23's popovers, and keeps background scans working.
+
+Portal shows what each workspace is serving and lets you share it. A workspace running a web server
+gets a button in its header that lists them; the **Portal** panel (Command Center, "Show open ports")
 lists every port, in the Explorer on desktop and as a workspace tab on phones.
 
 Each web server lists the ways to open it, one line each, with **Open** and **Copy** (and **Stop**
-once Ports has set it up), in its own color:
+once Portal has set it up), in its own color:
 
 - **On devbox** (grey; the host's name): `localhost:5173`, for a browser on the host itself. Dev
   servers expect localhost (a secure page, OAuth callbacks, cookies), and it needs no tailnet route
@@ -34,28 +36,28 @@ left out. A port the workspace's Paseo services were given is labelled with the 
 
 ## Which ports get links
 
-Only HTTP servers. Ports asks each port once when it appears and gives links to one that answers
+Only HTTP servers. Portal asks each port once when it appears and gives links to one that answers
 HTTP:
 
 - A process that answers HTTP, like a dev server or an API, gets links.
 - A container gets links when it serves a web page, like a database's web console. Its other HTTP
   ports, like MinIO's storage API, are listed under **Other ports** with **Allow links**; **Undo**
   takes that back.
-- Databases, caches and queues get no links. Ports knows the common ones by program and default
+- Databases, caches and queues get no links. Portal knows the common ones by program and default
   port (Postgres, MySQL, Redis, MongoDB, Memcached, AMQP and others) and doesn't contact those;
   **Check it** asks one anyway, for an app that runs on such a port, and **Undo** goes back. Their
   programs' other ports are asked like any port, so RabbitMQ's management page gets links.
 - Servers that only speak HTTPS are listed but get no links yet.
 
-A port that hasn't answered gets no links; Ports asks again, waiting longer each time. An answer
-holds for the process or container that gave it: Ports asks again when the server restarts and
+A port that hasn't answered gets no links; Portal asks again, waiting longer each time. An answer
+holds for the process or container that gave it: Portal asks again when the server restarts and
 after ten minutes, or sooner for a container whose answer wasn't a page yet. A server that's busy
 for a moment keeps its last answer. A port that stops qualifying, or that you take your allowance
 back from, loses the links it had.
 
 Other ports show the address they can already be reached at, to copy into a client.
 
-To ask, Ports sends a process `HEAD /` without a Host header, which Node's HTTP servers refuse
+To ask, Portal sends a process `HEAD /` without a Host header, which Node's HTTP servers refuse
 before running any app code; servers that accept it answer it like any request. A container gets
 `GET /` asking for HTML.
 
@@ -72,7 +74,7 @@ Elsewhere a link uses the address your devices reach the host at. By default tha
 where the daemon listens: localhost when it listens on loopback, its address when it listens on
 one (a Tailscale IP, say), and when it listens on every interface, a Tailscale address or else
 another network address. If that's wrong, for example when you connect through the relay or an
-SSH tunnel, set a host name or address under **Settings → Plugins → Ports → Links**. A server bound
+SSH tunnel, set a host name or address under **Settings → Plugins → Portal → Links**. A server bound
 to loopback only, like Vite by default, is forwarded: the plugin listens on the link address, on
 the same port number when it's free, and relays each connection. Anyone who can reach that
 address can use a forwarded port, so this is meant for a private network such as Tailscale.
@@ -83,7 +85,7 @@ Vite refuse host names they don't know, and passes the address the browser used 
 `X-Forwarded-Host`. It passes WebSocket upgrades through, so hot reload keeps working, and checks
 the password when a public link has one.
 
-Links belong to the server they were made for. Ports checks, at most a second out of date,
+Links belong to the server they were made for. Portal checks, at most a second out of date,
 that the same server still owns the port before passing traffic on: a restart of the same command
 in the same directory keeps its link, but another command, project or container that takes the
 port doesn't inherit it.
@@ -124,7 +126,7 @@ share publicly**. Only that button downloads anything. The plugin then fetches c
 (`github.com/cloudflare/cloudflared`): about 40 MB on Linux and 20 MB on macOS, for x64 and arm64.
 It checks the file's size and SHA-256 against values built into the plugin, and the program's
 SHA-256 against the checksum Cloudflare publishes for that release, and installs nothing if
-either differs. It keeps the program in `plugin-data/ports/bin` under Paseo's home directory;
+either differs. It keeps the program in `plugin-data/portal/bin` under Paseo's home directory;
 delete that folder to remove it.
 
 ## When links end
@@ -136,7 +138,7 @@ recovery record. It also retries cleanup in the background.
 A public link ends when you stop it. Every link the plugin set up ends a few seconds after its
 server stops listening, and when the plugin stops, reloads or is disabled. Tailscale's serve
 settings belong to the whole machine and outlive the plugin and Paseo, so the plugin writes down
-each entry it adds, and each cloudflared it starts, in `plugin-data/ports/shares.json` under
+each entry it adds, and each cloudflared it starts, in `plugin-data/portal/shares.json` under
 Paseo's home directory. When it starts, it removes what an earlier run left behind. It only
 removes an entry that still serves exactly what the plugin set up, and never changes any other
 serve or Funnel setting.

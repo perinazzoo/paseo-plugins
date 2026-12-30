@@ -73,7 +73,8 @@ function PublishForm({
 }) {
   const c = theme.colors;
   const [provider, setProvider] = useState<Provider>(
-    usable(sharing.cloudflare) || !sharing.funnel.available ? "cloudflare" : "funnel",
+    // Funnel gives a stable link; Cloudflare quick tunnels often never resolve in DNS.
+    sharing.funnel.available || !usable(sharing.cloudflare) ? "funnel" : "cloudflare",
   );
   const [password, setPassword] = useState(true);
   const option = sharing[provider];
@@ -670,7 +671,7 @@ export function PortList({
   const settings = useSettings(linkSettings);
   /** Adds a port to one of the per-port lists in settings, or takes it out. */
   const remember = async (list: "allowed" | "checked", port: Port, on: boolean) => {
-    if (settings.status !== "ready") throw new Error("Ports' settings haven't loaded yet. Try again.");
+    if (settings.status !== "ready") throw new Error("Portal's settings haven't loaded yet. Try again.");
     const ids = new Set(settings.values[list]);
     if (on) ids.add(port.id);
     else ids.delete(port.id);

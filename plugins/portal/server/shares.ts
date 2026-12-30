@@ -88,7 +88,7 @@ async function answering(url: string, signal: AbortSignal, timeoutMs = 15_000): 
     }
     await delay(1_000, undefined, { signal });
   }
-  throw new Error("The tunnel did not become reachable. Try making the port public again.");
+  throw new Error("Cloudflare gave a link that never resolved in DNS, which happens often with quick tunnels. Try again, or share through Tailscale Funnel for a stable link.");
 }
 
 /**
