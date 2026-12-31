@@ -47,6 +47,11 @@ const port = z.object({
       access,
       password: z.string().nullable(),
       error: z.string().optional(),
+      /**
+       * A quick tunnel's name can take a minute to show up in DNS: `waiting` until it does,
+       * `unresolved` if it never did. Opening it before then caches "no such name" for a while.
+       */
+      dns: z.enum(["waiting", "unresolved"]).optional(),
     })
     .nullable(),
 });

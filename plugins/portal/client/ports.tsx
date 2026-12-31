@@ -412,12 +412,20 @@ function PortItem({
             theme={theme}
             compact={compact}
             kind="public"
-            label={pub.error ? "Public access stopped" : "Public"}
-            detail={pub.error || compact ? undefined : "anyone with the link"}
+            label={pub.error ? "Public access stopped" : pub.dns === "unresolved" ? "Public link failed" : "Public"}
+            detail={
+              pub.error || compact
+                ? undefined
+                : pub.dns === "waiting"
+                  ? "waiting for Cloudflare"
+                  : pub.dns
+                    ? undefined
+                    : "anyone with the link"
+            }
             address={hostOf(pub.url)}
             actions={
               <>
-                {pub.error ? null : (
+                {pub.error || pub.dns ? null : (
                   <OpenCopy
                     theme={theme}
                     port={port}
@@ -434,6 +442,15 @@ function PortItem({
           >
             {pub.error ? (
               <Text style={{ ...small, color: c.statusDanger }}>{pub.error}</Text>
+            ) : pub.dns === "waiting" ? (
+              <Text style={small}>
+                Cloudflare is publishing the link, which often takes about a minute. Open and Copy show up
+                once it works.
+              </Text>
+            ) : pub.dns === "unresolved" ? (
+              <Text style={{ ...small, color: c.statusDanger }}>
+                Cloudflare never published this link. Stop it and try again, or share through Tailscale Funnel.
+              </Text>
             ) : (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <Text style={{ ...small, flexShrink: 1 }} numberOfLines={1} selectable>
@@ -724,7 +741,12 @@ export function PortList({
         update("Making it public…");
         const { url } = await rpcs.sharePublic({ workspaceId, id: port.id, provider, access });
         setPublishing((current) => (current === port.id ? null : current));
-        toast.show(`Port ${port.port} is public at ${hostOf(url)}`, { variant: "success" });
+        toast.show(
+          provider === "cloudflare"
+            ? `Port ${port.port} will be public at ${hostOf(url)} in about a minute`
+            : `Port ${port.port} is public at ${hostOf(url)}`,
+          { variant: "success" },
+        );
       }),
     stop: (port, level = "public") =>
       void perform(port, async () => {

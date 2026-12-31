@@ -234,7 +234,7 @@ for (const level of ["private", "public"] as const) {
   });
 }
 
-test("a tunnel that exits during readiness is rejected and its recovery record is removed", async (t) => {
+test("a tunnel that exits while its name is still publishing ends its share and removes its record", async (t) => {
   const { dir, recordsFile, shares, target } = await fixture(t);
   await writeFile(
     join(dir, "cloudflared"),
@@ -249,7 +249,10 @@ setTimeout(() => process.exit(1), 30);
     return new Response(null, { status: 200 });
   });
   try {
-    await assert.rejects(shares.sharePublic(target, "cloudflare", "open"), /cloudflared exited/);
+    await shares.sharePublic(target, "cloudflare", "open");
+    assert.equal(shares.describe(listenerId(target)).public?.dns, "waiting");
+    const until = Date.now() + 3_000;
+    while (shares.describe(listenerId(target)).public && Date.now() < until) await delay(20);
     assert.equal(shares.describe(listenerId(target)).public, null);
     assert.equal((await new Records(recordsFile).load()).length, 0);
   } finally {

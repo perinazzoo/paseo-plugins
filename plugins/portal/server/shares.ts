@@ -1,4 +1,5 @@
 import { execFileSync, type ChildProcess } from "node:child_process";
+import { Resolver } from "node:dns/promises";
 import { readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
@@ -36,6 +37,7 @@ interface PrivateShare {
 }
 
 interface PublicShare {
+  dns?: "waiting" | "unresolved";
   target: Target;
   proxy: Proxy;
   provider: Provider;
@@ -65,14 +67,35 @@ function commandOf(pid: number): string | null {
   }
 }
 
+// A quick tunnel's name often takes close to a minute to show up in DNS.
+const TUNNEL_DNS_WAIT_MS = 3 * 60_000;
+
+// Cloudflare's own resolver sees a new name first. Asking it, and not the system resolver, until
+// the name exists also keeps the system from caching "no such name" for it.
+const cloudflareDns = new Resolver({ timeout: 2_000, tries: 1 });
+cloudflareDns.setServers(["1.1.1.1", "1.0.0.1"]);
+
+async function resolves(host: string): Promise<boolean> {
+  try {
+    return (await cloudflareDns.resolve4(host)).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * A new quick tunnel's name takes a few seconds to resolve and route: wait until it answers, so
- * the first person to open the link doesn't get a DNS error. Any answer will do, a 401 included.
+ * A new quick tunnel's name takes a while to resolve and route: wait until it answers, so the
+ * first person to open the link doesn't get a DNS error. Any answer will do, a 401 included.
  */
-async function answering(url: string, signal: AbortSignal, timeoutMs = 15_000): Promise<void> {
+async function answering(url: string, signal: AbortSignal, timeoutMs: number): Promise<void> {
   const until = Date.now() + timeoutMs;
+  const host = new URL(url).hostname;
   while (Date.now() < until) {
     if (signal.aborted) throw new Error("Opening the public link was cancelled");
+    if (!(await resolves(host))) {
+      await delay(2_000, undefined, { signal });
+      continue;
+    }
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal.addEventListener("abort", abort, { once: true });
@@ -89,7 +112,7 @@ async function answering(url: string, signal: AbortSignal, timeoutMs = 15_000): 
     }
     await delay(1_000, undefined, { signal });
   }
-  throw new Error("Cloudflare gave a link that never resolved in DNS, which happens often with quick tunnels. Try again, or share through Tailscale Funnel for a stable link.");
+  throw new Error("its name never showed up in DNS");
 }
 
 /**
@@ -199,6 +222,7 @@ export class Shares {
             access: pub.access,
             password: pub.password,
             ...(pub.error ? { error: pub.error } : {}),
+            ...(pub.dns ? { dns: pub.dns } : {}),
           }
         : null,
     };
@@ -387,12 +411,14 @@ export class Shares {
       record: record ?? { kind: "cloudflared", pid: child.pid ?? 0, target: proxy.url },
       httpsPort: null,
       child,
+      dns: "waiting",
     };
     child.once("exit", (code) => {
       exitError = new Error(`cloudflared exited (${code ?? "signal"})`);
       startup.abort();
       const id = listenerId(target);
-      if (this.publics.get(id) !== share) return;
+      // a name that never resolved stays listed with its error until it's stopped
+      if (this.publics.get(id) !== share || share.dns === "unresolved") return;
       console.error(`cloudflared for port ${target.port} exited (${code ?? "signal"}); the share ended`);
       this.publics.delete(id);
       proxy.close();
@@ -404,17 +430,28 @@ export class Shares {
       if (child.exitCode !== null || child.signalCode !== null)
         throw new Error("cloudflared exited before its link was ready");
       await recorded;
-      await answering(url, startup.signal);
-      if (startup.signal.aborted) throw exitError ?? new Error("Opening the public link was cancelled");
-      return share;
     } catch (error) {
       child.kill();
       proxy.close();
       await this.records.remove(share.record);
-      throw exitError ?? error;
-    } finally {
       this.lifetime.signal.removeEventListener("abort", abort);
+      throw exitError ?? error;
     }
+    // The link is listed as waiting at once: holding the request until DNS has it would outlast it.
+    void answering(url, startup.signal, TUNNEL_DNS_WAIT_MS)
+      .then(() => {
+        delete share.dns;
+        console.log(`public link for port ${target.port} resolves now`);
+      })
+      .catch((error) => {
+        if (startup.signal.aborted) return;
+        share.dns = "unresolved";
+        share.proxy.block();
+        child.kill();
+        console.error(`public link for port ${target.port}: ${error instanceof Error ? error.message : error}`);
+      })
+      .finally(() => this.lifetime.signal.removeEventListener("abort", abort));
+    return share;
   }
 
   unshare(id: string, level: "private" | "public"): Promise<void> {
